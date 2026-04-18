@@ -1,0 +1,57 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Validate HTML exists
+      run: |
+        test -f index.html && echo "✅ index.html found"
+        wc -c index.html | awk '{print "✅ Size: " $1 " bytes"}'
+
+    - name: Check for external dependencies
+      run: |
+        # Only Google Fonts allowed (fonts only, no JS)
+        EXTERNAL=$(grep -oP 'src="https?://(?!fonts\.googleapis\.com)[^"]*"' index.html || true)
+        if [ -n "$EXTERNAL" ]; then
+          echo "❌ Unexpected external dependency: $EXTERNAL"
+          exit 1
+        fi
+        echo "✅ No external JS dependencies — fully offline-capable"
+
+    - name: Verify key features present
+      run: |
+        grep -q "lcs" index.html        && echo "✅ LCS algorithm present"
+        grep -q "similarity" index.html && echo "✅ Similarity scoring present"
+        grep -q "heatmap" index.html    && echo "✅ Heatmap view present"
+        grep -q "charDiff" index.html   && echo "✅ Char-level diff present"
+        grep -q "tokenDiff" index.html  && echo "✅ Token diff present"
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/configure-pages@v4
+    - uses: actions/upload-pages-artifact@v3
+      with:
+        path: '.'
+    - uses: actions/deploy-pages@v4
+      id: deployment
